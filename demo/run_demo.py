@@ -2,6 +2,7 @@
 """
 Fintech demo runner
 - prints ANSI art
+- ensures repo src is on PYTHONPATH so imports work in demo
 - ensures venv and deps
 - runs local handler to process sample_trades.csv
 - starts minimal API server and shows latest indicators
@@ -9,6 +10,12 @@ Usage: python3 demo/run_demo.py
 """
 import os
 import sys
+# ensure src is discoverable
+ROOT_DIR = os.path.dirname(os.path.dirname(__file__))
+SRC_DIR = os.path.join(ROOT_DIR, 'src')
+if SRC_DIR not in sys.path:
+    sys.path.insert(0, SRC_DIR)
+
 import subprocess
 import time
 import signal
