@@ -1,0 +1,60 @@
+name: Deploy to AWS
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "sample_data/**"]
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  deploy:
+    name: Deploy (${{ github.ref_name }})
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      id-token: write   # OIDC for AWS
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Build Lambda layer
+        run: |
+          mkdir -p .build/layer/python
+          pip install pandas numpy boto3 -t .build/layer/python --quiet
+          cd .build && zip -r deps-layer.zip layer/ -q
+          cd ..
+
+      - name: Package Lambdas
+        run: |
+          mkdir -p .build
+          zip -r .build/ingestion.zip lambdas/ shared/ -x "**/__pycache__/*" "**/*.pyc"
+          cp .build/ingestion.zip .build/processor.zip
+          cp .build/ingestion.zip .build/alerter.zip
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.7"
+
+      - name: Terraform Deploy
+        run: |
+          terraform init
+          terraform apply -auto-approve \
+            -var="environment=prod" \
+            -var="alert_email=${{ secrets.ALERT_EMAIL }}"
+        working-directory: terraform
+        env:
+          TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
